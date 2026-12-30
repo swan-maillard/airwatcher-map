@@ -6,93 +6,54 @@
     <title>AirWatcher sensor map</title>
     <meta
       name="description"
-      content="The 100 air-quality sensors of AirWatcher, a C++ school project. Click a sensor to see why it's flagged as faulty or not, or an air cleaner to see how far its effect goes."
+      content="A chart of 100 air-quality sensors. Pick one to see if it agrees with its neighbours, and take the faulty ones out to watch the lines straighten."
     />
-    <meta name="theme-color" content="#0D161C" />
+    <meta name="theme-color" content="#EEF2EC" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   </head>
   <body>
-    <header class="intro">
-      <h1>AirWatcher</h1>
-      <p>
-        A C++ project from my third year at INSA Lyon. It reads a year of data from 100 air-quality sensors, finds the
-        ones that look broken, and checks if two air cleaners really cleaned the air around them.
-        <a href="https://github.com/swan-maillard/INSA-3A-AirWatcher">Code on GitHub</a>
-      </p>
-    </header>
-
     <main>
-      <section class="stage" aria-label="Sensor map">
-        <div class="map-area">
-          <div class="toolbar">
-            <label for="picker">Show</label>
-            <select id="picker"></select>
-            <p class="hint">or click a dot. Arrow keys move between dots once the map has focus.</p>
+      <header class="title">
+        <h1>AirWatcher</h1>
+        <p>100 air sensors over central France, each one checked against its closest neighbours.</p>
+      </header>
+
+      <section class="chart" aria-label="Sensor chart">
+        <div id="map" class="map"></div>
+        <p id="map-summary" class="visually-hidden"></p>
+        <div class="year">
+          <label for="day">Day <output id="day-out" for="day">31 Dec 2019</output></label>
+          <div class="ruler">
+            <input id="day" type="range" min="0" max="364" step="1" value="364" />
+            <div id="months" class="months" aria-hidden="true"></div>
           </div>
-          <div id="map" class="map"></div>
-          <p id="map-summary" class="visually-hidden"></p>
-          <ul class="legend" aria-label="Legend">
-            <li><span class="key key-sensor" aria-hidden="true"></span>Sensor</li>
-            <li><span class="key key-flagged" aria-hidden="true"></span>Flagged as faulty</li>
-            <li><span class="key key-neighbour" aria-hidden="true"></span>Used for the selection</li>
-            <li><span class="key key-cleaner" aria-hidden="true"></span>Air cleaner</li>
-          </ul>
         </div>
-
-        <aside id="panel" class="panel" aria-labelledby="panel-title"></aside>
-
-        <section class="tune" aria-labelledby="tune-title">
-          <div class="tune-head">
-            <h2 id="tune-title">Change the scan</h2>
-            <p>
-              The C++ version always uses 5 neighbours, the variance as tolerance and the readings of 31 December 2019.
-              Move a slider to see which sensors get flagged instead.
-            </p>
-          </div>
-          <div class="sliders">
-            <div class="slider">
-              <label for="neighbours">Neighbours</label>
-              <output id="neighbours-out" for="neighbours">5</output>
-              <input id="neighbours" type="range" min="2" max="10" step="1" value="5" />
-            </div>
-            <div class="slider">
-              <label for="factor">Tolerance, × variance</label>
-              <output id="factor-out" for="factor">1</output>
-              <input id="factor" type="range" min="0.25" max="3" step="0.25" value="1" />
-            </div>
-            <div class="slider">
-              <label for="day">Day</label>
-              <output id="day-out" for="day">31 Dec 2019</output>
-              <input id="day" type="range" min="0" max="364" step="1" value="364" />
-            </div>
-          </div>
-          <div class="tune-foot">
-            <p id="settings-status" class="status" aria-live="polite"></p>
-            <button id="reset" type="button">Reset</button>
-          </div>
-        </section>
       </section>
 
-      <section class="explain" aria-labelledby="explain-title">
-        <h2 id="explain-title">How it works</h2>
-        <p>
-          Each dot is a sensor. There are 100 of them on a 10 by 10 grid, and each one gives a reading per day in 2019
-          for ozone (O₃), sulphur dioxide (SO₂), nitrogen dioxide (NO₂) and fine particles (PM10), in µg/m³. The two
-          squares are the air cleaners. There's no background map, the dots are just placed from their coordinates.
-        </p>
-        <p>
-          A sensor is flagged when it disagrees with the sensors around it. The scan takes its 5 closest sensors, and
-          for each pollutant computes the mean of their readings and their variance. If the sensor's own reading is
-          further from the mean than the variance, for any pollutant, it's flagged. With these settings 6 sensors out of
-          100 are flagged.
-        </p>
-        <p>
-          For an air cleaner, each sensor's reading just before it was switched on is compared with its reading just
-          before it was switched off. A drop of 25% or more in one pollutant counts as an effect. The check goes
-          outwards from the cleaner, sensor by sensor, and the distance to the last one that still shows an effect is the
-          cleaner's radius. Flagged sensors are skipped.
-        </p>
+      <aside id="panel" class="panel" aria-labelledby="panel-title"></aside>
+
+      <section class="settings" aria-label="Scan settings">
+        <div class="slider">
+          <label for="neighbours">Neighbours</label>
+          <input id="neighbours" type="range" min="2" max="10" step="1" value="5" />
+          <output id="neighbours-out" for="neighbours">5</output>
+        </div>
+        <div class="slider">
+          <label for="factor">Tolerance</label>
+          <input id="factor" type="range" min="0.25" max="3" step="0.25" value="1" />
+          <output id="factor-out" for="factor">×1</output>
+        </div>
+        <div class="found">
+          <p id="found-label" aria-live="polite"></p>
+          <div id="found" class="found-list"></div>
+          <button id="reset" type="button" class="text-button">Back to the original settings</button>
+        </div>
       </section>
+
+      <footer class="links">
+        <a href="https://github.com/swan-maillard/airwatcher-map">Code</a>
+        <a href="https://swan-maillard.github.io/">Swan Maillard</a>
+      </footer>
     </main>
 
     <script type="module" src="/src/main.ts"></script>

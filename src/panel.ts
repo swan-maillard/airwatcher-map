@@ -1,214 +1,129 @@
-import {
-  CLEANER_ORDER,
-  EFFECT_THRESHOLD,
-  ORIGINAL_SETTINGS,
-  percent,
-  type Check,
-  type CleanerResult,
-  type ScanSettings,
-  type SensorScan,
-} from "./analysis";
-import { POLLUTANTS, readingBefore, type Pollutant } from "./data";
-import { POLLUTANT_NAMES, dateAndTime, km, list, longDate, printed, two } from "./format";
-
-export interface PanelContext {
-  settings: ScanSettings;
-  lastDate: string;
-  originalFlags: number[];
-  select: (key: string) => void;
-}
+import { CLEANER_ORDER, EFFECT_THRESHOLD, percent, type Check, type CleanerResult, type SensorScan } from "./analysis";
+import { POLLUTANTS, type Pollutant } from "./data";
+import { POLLUTANT_NAMES, dateAndTime, km, list, printed } from "./format";
 
 const name = (p: Pollutant) => POLLUTANT_NAMES[p];
+const one = (x: number) => x.toFixed(1);
+
+export interface PanelView {
+  pollutant: Pollutant;
+  removed: boolean;
+}
 
 export class Panel {
   private title: HTMLHeadingElement;
-  private pill: HTMLSpanElement;
-  private verdict: HTMLDivElement;
-  private details: HTMLDivElement;
+  private line: HTMLParagraphElement;
+  private rows: HTMLDivElement;
+  private foot: HTMLDivElement;
 
-  constructor(root: HTMLElement) {
-    const head = document.createElement("div");
-    head.className = "panel-head";
+  constructor(
+    root: HTMLElement,
+    private onPollutant: (p: Pollutant) => void,
+    private onRemove: () => void,
+  ) {
     this.title = document.createElement("h2");
     this.title.id = "panel-title";
-    this.pill = document.createElement("span");
-    this.pill.className = "status-word";
-    this.pill.hidden = true;
-    head.append(this.title, this.pill);
-
-    this.verdict = document.createElement("div");
-    this.verdict.className = "verdict";
-    this.verdict.setAttribute("aria-live", "polite");
-
-    this.details = document.createElement("div");
-    this.details.className = "panel-details";
-
-    root.append(head, this.verdict, this.details);
-    this.title.textContent = "Loading";
-    this.verdict.innerHTML = "<p>Reading the 146,000 measurements from the CSV files...</p>";
+    this.line = document.createElement("p");
+    this.line.className = "line";
+    this.line.setAttribute("aria-live", "polite");
+    this.rows = document.createElement("div");
+    this.rows.className = "gauges";
+    this.foot = document.createElement("div");
+    this.foot.className = "panel-foot";
+    root.append(this.title, this.line, this.rows, this.foot);
+    this.title.textContent = "Reading the year";
+    this.line.textContent = "146,000 measurements on their way.";
   }
 
   showError(message: string) {
-    this.title.textContent = "Couldn't load the data";
-    this.pill.hidden = true;
-    this.verdict.innerHTML = `<p>${message}</p>`;
+    this.title.textContent = "The data didn't load";
+    this.line.textContent = message;
   }
 
-  showSensor(scan: SensorScan, context: PanelContext) {
+  showSensor(scan: SensorScan, view: PanelView) {
     const id = scan.sensor.id;
-    this.title.textContent = `Sensor ${id}`;
-    this.pill.hidden = false;
-    this.pill.textContent = scan.flagged ? "Flagged" : "Not flagged";
-    this.pill.classList.toggle("alert", scan.flagged);
-    this.verdict.innerHTML = sensorVerdict(scan);
+    const outside = POLLUTANTS.filter((p) => scan.checks[p].outside);
+    this.title.textContent = scan.flagged ? `Sensor ${id} looks faulty` : `Sensor ${id} looks fine`;
+    this.title.classList.toggle("bad", scan.flagged);
+    this.line.textContent = scan.flagged
+      ? `Its ${list(outside.map(name))} ${outside.length > 1 ? "readings are" : "reading is"} too far from its ${scan.neighbours.length} closest neighbours.`
+      : `It agrees with its ${scan.neighbours.length} closest neighbours.`;
+    this.setRows(POLLUTANTS.map((p) => this.row(p, view.pollutant, readingRow(scan.checks[p]))));
 
-    const checks = POLLUTANTS.map((p) => checkCard(p, scan.checks[p])).join("");
-    const neighbours = scan.neighbours
-      .map(
-        (n) =>
-          `<li><button type="button" data-key="s:${n.sensor.id}" aria-label="Sensor ${n.sensor.id}, ${km(n.distance)} away"><b>${n.sensor.id}</b><span>${km(n.distance)}</span></button></li>`,
-      )
-      .join("");
-
-    this.details.innerHTML = `
-      <p class="small">${readingsNote(context)}</p>
-      <div class="checks">${checks}</div>
-      <p class="small">The shaded band is the tolerance around the neighbours' mean (the line), and the diamond is
-        this sensor's reading. Outside the band on any pollutant means flagged.</p>
-      <div class="sub">
-        <h3>Its ${scan.neighbours.length} closest sensors</h3>
-        <ul class="neighbours">${neighbours}</ul>
-      </div>`;
-    this.bindButtons(context);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "remove";
+    button.textContent = view.removed ? `Put sensor ${id} back` : `Take sensor ${id} out`;
+    button.addEventListener("click", this.onRemove);
+    const hadFocus = this.foot.contains(document.activeElement);
+    this.foot.replaceChildren(button);
+    if (hadFocus) button.focus();
   }
 
-  showCleaner(result: CleanerResult, context: PanelContext) {
+  showCleaner(result: CleanerResult, view: PanelView) {
     const { cleaner, steps } = result;
-    this.title.textContent = `Air cleaner ${cleaner.id}`;
-    this.pill.hidden = false;
-    this.pill.textContent = result.hadEffect ? "Had an effect" : "No effect";
-    this.pill.classList.toggle("alert", result.hadEffect);
-    this.verdict.innerHTML = cleanerVerdict(result);
-
-    const first = steps[0].sensor;
-    const before = readingBefore(first.readings.O3, cleaner.start).date;
-    const after = readingBefore(first.readings.O3, cleaner.end).date;
-    const rows = steps
-      .map((step, i) => {
-        const cls = i === result.edge ? "edge" : step.hasEffect ? "" : "stop";
-        const cells = CLEANER_ORDER.map((p) => `<td>${percent(step.reduction[p])}%</td>`).join("");
-        return `<tr class="${cls}"><td>${step.sensor.id}</td><td>${step.distance.toFixed(1)}</td>${cells}</tr>`;
-      })
-      .join("");
-    const heads = CLEANER_ORDER.map((p) => `<th scope="col">${name(p)}</th>`).join("");
-
-    this.details.innerHTML = `
-      <p class="small">Switched on ${dateAndTime(cleaner.start)}, off ${dateAndTime(cleaner.end)}. Each sensor's
-        reading of ${longDate(before)} is compared with its reading of ${longDate(after)}.</p>
-      <div class="sub">
-        <h3>Drop per sensor, closest first</h3>
-        <div class="table-wrap">
-          <table>
-            <caption class="visually-hidden">Drop in each pollutant per sensor, in percent</caption>
-            <thead><tr><th scope="col">Sensor</th><th scope="col">km</th>${heads}</tr></thead>
-            <tbody>${rows}</tbody>
-          </table>
-        </div>
-        <p class="small">In percent, rounded down like the C++ prints them. ${EFFECT_THRESHOLD * 100}% or more in one
-          pollutant counts as an effect. Flagged sensors (${list(context.originalFlags)}) are skipped.</p>
-      </div>`;
-    this.bindButtons(context);
-  }
-
-  private bindButtons(context: PanelContext) {
-    for (const button of this.details.querySelectorAll<HTMLButtonElement>("button[data-key]")) {
-      button.addEventListener("click", () => context.select(button.dataset.key!));
-    }
-  }
-}
-
-function readingsNote({ settings, lastDate }: PanelContext): string {
-  const parts: string[] = [];
-  if (settings.date === undefined) {
-    parts.push(`Readings of ${longDate(lastDate)}, the last day of data.`);
-  } else {
-    parts.push(`Readings of ${longDate(settings.date)}. The original always uses the last day (${longDate(lastDate)}).`);
-  }
-  if (settings.neighbours !== ORIGINAL_SETTINGS.neighbours || settings.toleranceFactor !== ORIGINAL_SETTINGS.toleranceFactor) {
-    parts.push(
-      `${settings.neighbours} neighbours, tolerance ${settings.toleranceFactor === 1 ? "equal to the variance" : `${settings.toleranceFactor} times the variance`}. The original uses 5 neighbours and the variance.`,
+    const [first] = steps;
+    this.title.classList.remove("bad");
+    this.title.textContent = result.hadEffect
+      ? `Cleaner ${cleaner.id} worked for ${printed(result.radius!)} km`
+      : `Cleaner ${cleaner.id} did nothing`;
+    this.line.textContent = result.hadEffect
+      ? `Every sensor inside the circle dropped by ${EFFECT_THRESHOLD * 100}% or more while it ran.`
+      : `Its closest sensor, ${km(first.distance)} away, never dropped by ${EFFECT_THRESHOLD * 100}%.`;
+    this.setRows(
+      CLEANER_ORDER.map((p) => this.row(p, view.pollutant, dropRow(percent(first.reduction[p]), first.sensor.id))),
     );
+    const dates = document.createElement("p");
+    dates.className = "dates";
+    dates.textContent = `Ran from ${dateAndTime(cleaner.start)} to ${dateAndTime(cleaner.end)}. The scales show sensor ${first.sensor.id}, the closest one.`;
+    this.foot.replaceChildren(dates);
   }
-  return parts.join(" ");
+
+  private setRows(rows: HTMLElement[]) {
+    const focused = this.rows.contains(document.activeElement)
+      ? (document.activeElement as HTMLElement).dataset.pollutant
+      : undefined;
+    this.rows.replaceChildren(...rows);
+    if (focused) this.rows.querySelector<HTMLElement>(`[data-pollutant="${focused}"]`)?.focus();
+  }
+
+  private row(p: Pollutant, current: Pollutant, content: { html: string; text: string; bad: boolean }) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `gauge${content.bad ? " bad" : ""}`;
+    button.dataset.pollutant = p;
+    button.setAttribute("aria-pressed", String(p === current));
+    button.setAttribute("aria-label", `Show ${name(p)} on the map. ${content.text}`);
+    button.innerHTML = `<span class="gauge-name">${name(p)}</span>${content.html}`;
+    button.addEventListener("click", () => this.onPollutant(p));
+    return button;
+  }
 }
 
-function sensorVerdict(scan: SensorScan): string {
-  const id = scan.sensor.id;
-  const outside = POLLUTANTS.filter((p) => scan.checks[p].outside);
-  const failing = (p: Pollutant) => {
-    const c = scan.checks[p];
-    return `its ${name(p)} reading of ${two(c.reading)} is ${two(c.gap)} away from the neighbours' mean (${two(c.reference)}), and the tolerance is only ${two(c.tolerance)}`;
+function scale(inner: string) {
+  return `<span class="scale" aria-hidden="true"><span class="ticks"></span>${inner}</span>`;
+}
+
+const at = (x: number) => Math.min(100, Math.max(0, x)).toFixed(2);
+
+function readingRow(c: Check) {
+  const lo = at(c.reference - c.tolerance);
+  const hi = at(c.reference + c.tolerance);
+  return {
+    bad: c.outside,
+    text: `Reading ${one(c.reading)}, allowed between ${one(c.reference - c.tolerance)} and ${one(c.reference + c.tolerance)}.`,
+    html: `${scale(
+      `<span class="band" style="left:${lo}%;width:${(Number(hi) - Number(lo)).toFixed(2)}%"></span><span class="needle" style="left:${at(c.reading)}%"></span>`,
+    )}<span class="gauge-value">${one(c.reading)}</span>`,
   };
-
-  if (outside.length === 1) return `<p>Sensor ${id} is flagged: ${failing(outside[0])}.</p>`;
-  if (outside.length > 1) {
-    const lines = outside.map((p) => `<p>${capitalise(failing(p))}.</p>`).join("");
-    return `<p>Sensor ${id} is flagged on ${list(outside.map(name))}.</p>${lines}`;
-  }
-
-  const closest = POLLUTANTS.reduce((a, b) => (ratio(scan.checks[b]) > ratio(scan.checks[a]) ? b : a));
-  const c = scan.checks[closest];
-  return `<p>Sensor ${id} isn't flagged, its four readings are close enough to its neighbours'. The closest one to
-    the limit is ${name(closest)}: ${two(c.gap)} away from the mean, with a tolerance of ${two(c.tolerance)}.</p>`;
 }
 
-const ratio = (c: Check) => (c.tolerance === 0 ? Infinity : c.gap / c.tolerance);
-const capitalise = (s: string) => s[0].toUpperCase() + s.slice(1);
-
-function drops(step: CleanerResult["steps"][number]): string {
-  return list(CLEANER_ORDER.map((p) => `${percent(step.reduction[p])}% in ${name(p)}`));
-}
-
-function cleanerVerdict(result: CleanerResult): string {
-  const [first] = result.steps;
-  const rose = CLEANER_ORDER.some((p) => first.reduction[p] < 0) ? " (a negative drop means the reading went up)" : "";
-  const opening = `The closest sensor, ${first.sensor.id} (${km(first.distance)} away), dropped by ${drops(first)}${rose}.`;
-  if (!result.hadEffect) {
-    return `<p>${opening} None of them reach ${EFFECT_THRESHOLD * 100}%, so this cleaner had no effect and the check
-      stops there.</p>`;
-  }
-  const edge = result.steps[result.edge!];
-  const stop = result.steps[result.edge! + 1];
-  const reach = stop
-    ? `Going outwards, the sensors keep dropping by ${EFFECT_THRESHOLD * 100}% or more up to sensor ${edge.sensor.id}. The next one, ${stop.sensor.id} (${km(stop.distance)}), doesn't.`
-    : `Going outwards, every sensor drops by ${EFFECT_THRESHOLD * 100}% or more, up to the furthest one, ${edge.sensor.id}.`;
-  return `<p>${opening} ${reach} So the radius is ${printed(result.radius!)} km.</p>`;
-}
-
-function checkCard(p: Pollutant, c: Check): string {
-  const lo = Math.min(c.reading, c.reference - c.tolerance);
-  const hi = Math.max(c.reading, c.reference + c.tolerance);
-  const pad = (hi - lo) * 0.08 || 1;
-  const at = (x: number) => (((x - lo + pad) / (hi - lo + 2 * pad)) * 100).toFixed(2);
-  const tolLeft = at(c.reference - c.tolerance);
-  const tolWidth = (Number(at(c.reference + c.tolerance)) - Number(tolLeft)).toFixed(2);
-  return `
-    <div class="check${c.outside ? " outside" : ""}">
-      <div class="check-head">
-        <span class="check-name">${name(p)}</span>
-        <span class="check-verdict">${c.outside ? "outside" : "inside"}</span>
-      </div>
-      <div class="check-numbers">
-        <span>reading <b>${two(c.reading)}</b></span>
-        <span>mean <b>${two(c.reference)}</b></span>
-        <span>gap <b>${two(c.gap)}</b></span>
-        <span>tolerance <b>${two(c.tolerance)}</b></span>
-      </div>
-      <div class="band" aria-hidden="true">
-        <span class="band-axis"></span>
-        <span class="band-tol" style="left:${tolLeft}%;width:${tolWidth}%"></span>
-        <span class="band-ref" style="left:${at(c.reference)}%"></span>
-        <span class="band-reading" style="left:${at(c.reading)}%"></span>
-      </div>
-    </div>`;
+function dropRow(drop: number, id: number) {
+  return {
+    bad: false,
+    text: `Sensor ${id} dropped by ${drop}%.`,
+    html: `${scale(
+      `<span class="band" style="left:${EFFECT_THRESHOLD * 100}%;width:${100 - EFFECT_THRESHOLD * 100}%"></span><span class="needle" style="left:${at(drop)}%"></span>`,
+    )}<span class="gauge-value">${drop}%</span>`,
+  };
 }

@@ -130,7 +130,7 @@ export interface CleanerResult {
   radius?: number;
 }
 
-function cleanerStep(cleaner: AirCleaner, near: Neighbour): CleanerStep {
+export function cleanerStep(cleaner: AirCleaner, near: Neighbour): CleanerStep {
   const before = zeros();
   const after = zeros();
   const reduction = zeros();
