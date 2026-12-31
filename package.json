@@ -16,7 +16,6 @@
     "vitest": "^5.0.3"
   },
   "dependencies": {
-    "@fontsource/b612": "^6.0.0",
-    "@fontsource/sofia-sans-extra-condensed": "^6.0.1"
+    "@fontsource/public-sans": "^6.0.2"
   }
 }

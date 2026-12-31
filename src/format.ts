@@ -1,10 +1,18 @@
 import type { Pollutant } from "./data";
 
+// HTML, for the subscripts.
 export const POLLUTANT_NAMES: Record<Pollutant, string> = {
-  O3: "O₃",
-  SO2: "SO₂",
-  NO2: "NO₂",
+  O3: "Ozone",
+  SO2: "SO<sub>2</sub>",
+  NO2: "NO<sub>2</sub>",
   PM10: "PM10",
+};
+
+export const FULL_NAMES: Record<Pollutant, string> = {
+  O3: "Ozone",
+  SO2: "Sulphur dioxide",
+  NO2: "Nitrogen dioxide",
+  PM10: "Particles (PM10)",
 };
 
 const MONTHS = [
@@ -22,27 +30,23 @@ const MONTHS = [
   "December",
 ];
 
-export function longDate(date: string): string {
+export function longDate(date: string, withYear = true): string {
   const [year, month, day] = date.slice(0, 10).split("-").map(Number);
-  return `${day} ${MONTHS[month - 1]} ${year}`;
+  return `${day} ${MONTHS[month - 1]}${withYear ? ` ${year}` : ""}`;
 }
 
-export function shortDate(date: string): string {
-  const [year, month, day] = date.slice(0, 10).split("-").map(Number);
-  return `${day} ${MONTHS[month - 1].slice(0, 3)} ${year}`;
-}
+export const one = (x: number) => x.toFixed(1);
 
-export function dateAndTime(date: string): string {
-  return `${longDate(date)}, ${date.slice(11, 16)}`;
-}
-
-export const two = (x: number) => x.toFixed(2);
-export const km = (x: number) => `${x.toFixed(1)} km`;
-
-// cout's default: 6 significant digits.
-export const printed = (x: number) => String(Number(x.toPrecision(6)));
+const WORDS = ["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+export const inWords = (n: number) => WORDS[n - 2] ?? String(n);
 
 export function list(items: (string | number)[]): string {
   if (items.length <= 1) return items.join("");
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+// A drop of 93 is a change of −93.
+export function change(drop: number): string {
+  if (drop === 0) return "0";
+  return drop > 0 ? `−${drop}` : `+${-drop}`;
 }

@@ -2,58 +2,64 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>AirWatcher sensor map</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AirWatcher: air quality sensors in central France</title>
     <meta
       name="description"
-      content="A chart of 100 air-quality sensors. Pick one to see if it agrees with its neighbours, and take the faulty ones out to watch the lines straighten."
+      content="Daily readings from 100 air quality sensors in central France in 2019, and the sensors that disagree with their neighbours."
     />
-    <meta name="theme-color" content="#EEF2EC" />
+    <meta name="theme-color" content="#FFFFFF" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   </head>
   <body>
+    <header class="top">
+      <h1>AirWatcher</h1>
+      <p>Air quality sensors in central France</p>
+      <a href="https://github.com/swan-maillard/airwatcher-map" target="_blank" rel="noopener">Code</a>
+    </header>
+
     <main>
-      <header class="title">
-        <h1>AirWatcher</h1>
-        <p>100 air sensors over central France, each one checked against its closest neighbours.</p>
-      </header>
-
-      <section class="chart" aria-label="Sensor chart">
-        <div id="map" class="map"></div>
-        <p id="map-summary" class="visually-hidden"></p>
-        <div class="year">
-          <label for="day">Day <output id="day-out" for="day">31 Dec 2019</output></label>
-          <div class="ruler">
-            <input id="day" type="range" min="0" max="364" step="1" value="364" />
-            <div id="months" class="months" aria-hidden="true"></div>
+      <section class="map-area" aria-label="Map">
+        <div class="toolbar">
+          <fieldset id="pollutants" class="segments" disabled>
+            <legend class="visually-hidden">Pollutant shown on the map</legend>
+          </fieldset>
+          <div id="date-control" class="date">
+            <button id="previous" type="button" aria-label="Previous day" disabled>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
+            </button>
+            <label class="visually-hidden" for="day">Date</label>
+            <input id="day" type="date" min="2019-01-01" max="2019-12-31" value="2019-12-31" required disabled />
+            <button id="next" type="button" aria-label="Next day" disabled>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
+            </button>
           </div>
+          <p id="period" class="period" hidden></p>
         </div>
+        <div id="map" class="map"></div>
+        <div id="legend" class="legend"></div>
       </section>
 
-      <aside id="panel" class="panel" aria-labelledby="panel-title"></aside>
-
-      <section class="settings" aria-label="Scan settings">
-        <div class="slider">
-          <label for="neighbours">Neighbours</label>
-          <input id="neighbours" type="range" min="2" max="10" step="1" value="5" />
-          <output id="neighbours-out" for="neighbours">5</output>
-        </div>
-        <div class="slider">
-          <label for="factor">Tolerance</label>
-          <input id="factor" type="range" min="0.25" max="3" step="0.25" value="1" />
-          <output id="factor-out" for="factor">×1</output>
-        </div>
-        <div class="found">
-          <p id="found-label" aria-live="polite"></p>
-          <div id="found" class="found-list"></div>
-          <button id="reset" type="button" class="text-button">Back to the original settings</button>
-        </div>
-      </section>
-
-      <footer class="links">
-        <a href="https://github.com/swan-maillard/airwatcher-map" target="_blank" rel="noopener">Code</a>
-      </footer>
+      <aside class="panel" aria-label="Sensor details">
+        <div id="content" class="content"></div>
+        <details id="settings" class="settings" hidden>
+          <summary>Settings</summary>
+          <div class="setting">
+            <label for="neighbours">Neighbours compared</label>
+            <output id="neighbours-out" for="neighbours">5</output>
+            <input id="neighbours" type="range" min="2" max="10" step="1" value="5" />
+          </div>
+          <div class="setting">
+            <label for="factor">Tolerance</label>
+            <output id="factor-out" for="factor">×1</output>
+            <input id="factor" type="range" min="0.25" max="3" step="0.25" value="1" aria-describedby="factor-help" />
+            <p id="factor-help">A higher tolerance widens the expected range, so fewer sensors are listed.</p>
+          </div>
+          <button id="reset" type="button" class="secondary" disabled>Reset settings</button>
+        </details>
+      </aside>
     </main>
+    <p id="status" class="visually-hidden" role="status"></p>
 
     <script type="module" src="/src/main.ts"></script>
   </body>
